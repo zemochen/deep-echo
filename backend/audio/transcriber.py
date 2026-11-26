@@ -153,21 +153,25 @@ class AudioTranscriber:
             
         self._is_running = True
         
-        # Create managed thread for transcription processing
+        # Create managed thread for transcription processing. Start it only after
+        # the field is assigned: the loop calls self._processing_thread.should_stop()
+        # and used to race the assignment (AttributeError on None).
         self._processing_thread = self._thread_manager.create_thread(
             name=f"AudioTranscriber_{id(self)}",
             target=self._transcribe_audio_queue,
             args=(speaker_queue, mic_queue),
             daemon=True,
             priority=ThreadPriority.HIGH,  # High priority for real-time processing
-            auto_start=True
+            auto_start=False
         )
         
-        if self._processing_thread:
+        if self._processing_thread and self._processing_thread.start():
             logger.info("Audio transcription started with managed thread")
         else:
             logger.error("Failed to create transcription thread")
             self._is_running = False
+            if self._processing_thread:
+                self._thread_manager.remove_thread(self._processing_thread.name)
     
     def stop_transcription(self) -> None:
         """Stop the transcription processing."""

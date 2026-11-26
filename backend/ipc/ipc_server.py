@@ -27,6 +27,10 @@ class IPCServer:
     processes commands, and sends events back to the frontend.
     """
     
+    # Rust holds one long-lived, mostly-idle connection, so the recv timeout
+    # doubles as the event-flush tick: 0.25s gives sub-second push latency idle.
+    EVENT_POLL_INTERVAL = 0.25
+    
     def __init__(self, host: str = "127.0.0.1", port: int = 9876):
         """
         Initialize the IPC server.
@@ -196,8 +200,8 @@ class IPCServer:
         logger.info(f"Handling client: {client_address}")
         
         try:
-            # Set socket timeout
-            client_socket.settimeout(30.0)
+            # Short recv timeout, so a timed-out recv can flush queued events
+            client_socket.settimeout(self.EVENT_POLL_INTERVAL)
             
             # Send welcome message
             welcome = json.dumps({
@@ -236,11 +240,13 @@ class IPCServer:
                             
                             # Drain pending events immediately after response
                             # to ensure events arrive AFTER the command response
-                            self._send_pending_events(client_socket)
+                            if not self._send_pending_events(client_socket):
+                                return
                     
                 except socket.timeout:
                     # Send pending events during timeout
-                    self._send_pending_events(client_socket)
+                    if not self._send_pending_events(client_socket):
+                        break
                     continue
                 except Exception as e:
                     logger.error(f"Error handling client message: {e}")
@@ -280,22 +286,32 @@ class IPCServer:
             logger.error(f"Error sending message: {e}")
             return False
     
-    def _send_pending_events(self, client_socket: socket.socket) -> None:
+    def _send_pending_events(self, client_socket: socket.socket) -> bool:
         """
         Send pending events to a client.
         
         Args:
             client_socket: Client socket
+            
+        Returns:
+            False when the socket is broken and the connection should be closed,
+            so a partially written line cannot desync the stream.
         """
         try:
-            events = self.event_emitter.get_pending_events(max_events=10)
-            
-            for event in events:
-                event_message = json.dumps(event)
-                self._send_message(client_socket, event_message)
+            # Drain in batches until empty; still the single writer thread.
+            while True:
+                events = self.event_emitter.get_pending_events(max_events=64)
+                if not events:
+                    return True
+                
+                for event in events:
+                    event_message = json.dumps(event)
+                    if not self._send_message(client_socket, event_message):
+                        return False
                 
         except Exception as e:
             logger.error(f"Error sending pending events: {e}")
+            return False
     
     def broadcast_event(self, event_type: str, data: dict) -> int:
         """

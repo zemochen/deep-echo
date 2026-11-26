@@ -166,6 +166,7 @@ class MessageHandler:
         Returns:
             JSON-encoded response string
         """
+        request_id = None
         try:
             # Parse incoming message
             request = json.loads(message)
@@ -201,7 +202,9 @@ class MessageHandler:
             return self._create_error_response(f"Invalid JSON: {str(e)}")
         except Exception as e:
             logger.error(f"Error handling message: {e}", exc_info=True)
-            return self._create_error_response(f"Internal error: {str(e)}")
+            return self._create_error_response(
+                f"Internal error: {str(e)}", request_id=request_id
+            )
     
     def _create_success_response(self, data: Any, request_id: Optional[str] = None) -> str:
         """

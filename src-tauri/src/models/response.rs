@@ -13,6 +13,7 @@ pub struct AudioDevice {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranscriptData {
     pub id: String,
+    /// Epoch milliseconds (fed to `new Date()` in the frontend).
     pub timestamp: u64,
     pub source: String, // "microphone" or "speaker"
     pub text: String,
@@ -23,6 +24,7 @@ pub struct TranscriptData {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResponseData {
     pub id: String,
+    /// Epoch milliseconds (fed to `new Date()` in the frontend).
     pub timestamp: u64,
     pub provider: String,
     pub text: String,

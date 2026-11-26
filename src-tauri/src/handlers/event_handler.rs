@@ -8,6 +8,7 @@ use crate::models::event::{ErrorInfo, event_names};
 use crate::models::response::{TranscriptData, ResponseData, SystemStatus};
 use crate::models::request::ConfigData;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tauri::Window;
@@ -24,6 +25,108 @@ pub enum BackendEvent {
     StatusChanged(SystemStatus),
     ConfigUpdated(ConfigData),
     Error(ErrorInfo),
+}
+
+/// Map a pushed backend event (`{"type": ..., "data": ...}`) onto the typed
+/// event that [`EventHandler`] forwards to the window. Unknown kinds are dropped.
+pub fn backend_event_from(kind: &str, data: &Value) -> Option<BackendEvent> {
+    Some(match kind {
+        "transcript-updated" => BackendEvent::TranscriptionComplete(transcript_from(data)),
+        "response-generated" => BackendEvent::ResponseReady(response_from(data)),
+        "audio-started" => BackendEvent::AudioStarted,
+        "audio-stopped" => BackendEvent::AudioStopped,
+        "error-occurred" => BackendEvent::Error(ErrorInfo {
+            code: data
+                .get("component")
+                .and_then(Value::as_str)
+                .unwrap_or("backend")
+                .to_string(),
+            message: data
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown backend error")
+                .to_string(),
+            details: Some(data.clone()),
+        }),
+        _ => return None,
+    })
+}
+
+fn transcript_from(data: &Value) -> TranscriptData {
+    let timestamp = timestamp_ms(data.get("timestamp"));
+    let source = data
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or("microphone");
+    TranscriptData {
+        id: data
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("transcript-{timestamp}-{source}")),
+        timestamp,
+        source: source.to_string(),
+        text: data
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        confidence: data.get("confidence").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+    }
+}
+
+fn response_from(data: &Value) -> ResponseData {
+    ResponseData {
+        id: data
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("response")
+            .to_string(),
+        timestamp: timestamp_ms(data.get("timestamp")),
+        provider: data
+            .get("provider")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string(),
+        text: data
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        context: data
+            .get("context")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    }
+}
+
+/// Python sends naive UTC ISO strings (e.g. `2026-11-17T20:30:00.123456`).
+/// The frontend feeds the value to `new Date()`, so convert to epoch millis.
+pub fn timestamp_ms(value: Option<&Value>) -> u64 {
+    let parsed = match value {
+        Some(Value::Number(number)) => number.as_u64(),
+        Some(Value::String(text)) => parse_iso_ms(text),
+        _ => None,
+    };
+    parsed.unwrap_or_else(|| chrono::Utc::now().timestamp_millis().max(0) as u64)
+}
+
+fn parse_iso_ms(text: &str) -> Option<u64> {
+    if let Ok(datetime) = chrono::DateTime::parse_from_rfc3339(text) {
+        return Some(datetime.timestamp_millis().max(0) as u64);
+    }
+    const FORMATS: [&str; 4] = [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+    ];
+    FORMATS.iter().find_map(|format| {
+        chrono::NaiveDateTime::parse_from_str(text, format)
+            .ok()
+            .map(|naive| naive.and_utc().timestamp_millis().max(0) as u64)
+    })
 }
 
 /// Event handler manages backend events and forwards them to frontend
@@ -49,10 +152,14 @@ impl EventHandler {
 
     /// Process a backend event and forward to frontend
     pub async fn handle_event(&self, event: BackendEvent) -> Result<()> {
-        // Add to queue
+        // Add to queue (bounded: the queue is now fed by the live push bridge)
         {
             let mut queue = self.event_queue.lock().await;
             queue.push(event.clone());
+            if queue.len() > 100 {
+                let excess = queue.len() - 100;
+                queue.drain(0..excess);
+            }
         }
 
         // Forward to frontend
@@ -218,5 +325,80 @@ mod tests {
         
         let events = handler.get_events().await;
         assert_eq!(events.len(), 2);
+    }
+
+    #[test]
+    fn test_backend_event_mapping() {
+        let event = backend_event_from(
+            "transcript-updated",
+            &serde_json::json!({
+                "id": "You_1",
+                "timestamp": "2026-11-17T20:30:00.5",
+                "source": "microphone",
+                "text": "你好",
+                "confidence": 1.0
+            }),
+        )
+        .expect("transcript event should map");
+        match event {
+            BackendEvent::TranscriptionComplete(transcript) => {
+                assert_eq!(transcript.text, "你好");
+                assert_eq!(transcript.source, "microphone");
+                assert!(transcript.timestamp > 1_700_000_000_000);
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+
+        assert!(matches!(
+            backend_event_from("audio-started", &serde_json::json!({})),
+            Some(BackendEvent::AudioStarted)
+        ));
+
+        match backend_event_from(
+            "response-generated",
+            &serde_json::json!({
+                "id": "response_1",
+                "timestamp": "2026-11-17T20:30:00",
+                "provider": "openai",
+                "text": "hi",
+                "context": "ctx"
+            }),
+        ) {
+            Some(BackendEvent::ResponseReady(response)) => {
+                assert_eq!(response.provider, "openai");
+                assert_eq!(response.text, "hi");
+                assert_eq!(response.context, "ctx");
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+
+        match backend_event_from(
+            "error-occurred",
+            &serde_json::json!({ "error": "boom", "component": "ai_adapter" }),
+        ) {
+            Some(BackendEvent::Error(error)) => {
+                assert_eq!(error.code, "ai_adapter");
+                assert_eq!(error.message, "boom");
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+
+        assert!(backend_event_from("unknown-event", &serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn test_timestamp_ms_parsing() {
+        let iso = serde_json::json!("2026-11-17T12:00:00.000000");
+        let expected = chrono::NaiveDate::from_ymd_opt(2026, 11, 17)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis() as u64;
+        assert_eq!(timestamp_ms(Some(&iso)), expected);
+        assert_eq!(
+            timestamp_ms(Some(&serde_json::json!(1_700_000_000_000u64))),
+            1_700_000_000_000
+        );
     }
 }

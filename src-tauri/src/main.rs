@@ -1,6 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::Arc;
 use tauri::Manager;
 
 // Import command modules
@@ -34,6 +35,7 @@ mod services {
     pub mod file_service;
     pub mod system_service;
     pub mod python_service;
+    pub mod ipc_client;
 }
 
 use commands::audio::{AudioState, start_recording, stop_recording};
@@ -50,20 +52,19 @@ use commands::python_service::{PythonServiceState, start_python_service, stop_py
                                 restart_python_service, get_python_service_status,
                                 start_service_monitoring, stop_service_monitoring,
                                 check_service_health, reset_service_restart_count};
-use handlers::event_handler::EventHandlerState;
+use handlers::event_handler::{BackendEvent, EventHandlerState};
 use handlers::error_handler::ErrorHandlerState;
 use services::file_service::FileService;
 use services::system_service::SystemService;
 use services::python_service::PythonServiceConfig;
+use services::ipc_client::{IpcClient, IpcClientState};
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let window = app.get_window("main").expect("main window not found");
             #[cfg(debug_assertions)]
-            {
-                let window = app.get_window("main").unwrap();
-                window.open_devtools();
-            }
+            window.open_devtools();
 
             // Initialize file service with app directories
             let app_data_dir = app.path_resolver()
@@ -110,6 +111,60 @@ fn main() {
             }
 
             app.manage(python_service_state);
+
+            // Hand the window to the event handler so backend events reach the UI.
+            let event_handler_state = app.state::<EventHandlerState>();
+            tauri::async_runtime::block_on(async {
+                event_handler_state
+                    .get_handler()
+                    .await
+                    .lock()
+                    .await
+                    .set_window(window)
+                    .await;
+            });
+
+            // One long-lived connection carries both commands and pushed events.
+            let ipc_client = Arc::new(IpcClient::with_default_addr());
+            let mut server_events = ipc_client
+                .subscribe()
+                .expect("IPC event stream already taken");
+            app.manage(IpcClientState(Arc::clone(&ipc_client)));
+            tauri::async_runtime::spawn(Arc::clone(&ipc_client).run());
+
+            let app_handle = app.handle();
+            tauri::async_runtime::spawn(async move {
+                while let Some(event) = server_events.recv().await {
+                    // The push path used to be silent dead code; keep a dev log.
+                    #[cfg(debug_assertions)]
+                    println!("[IPC] backend event: {}", event.kind);
+
+                    let Some(backend_event) =
+                        handlers::event_handler::backend_event_from(&event.kind, &event.data)
+                    else {
+                        continue;
+                    };
+
+                    // Mirror transcripts into shared state so `get_transcript`
+                    // has a fallback when the backend is unreachable.
+                    if let BackendEvent::TranscriptionComplete(transcript) = &backend_event {
+                        if let Some(state) = app_handle.try_state::<TranscriptionState>() {
+                            let _ = state.add_transcript(transcript.clone());
+                        }
+                    }
+
+                    let forward_result = {
+                        let handler = app_handle.state::<EventHandlerState>().get_handler().await;
+                        let guard = handler.lock().await;
+                        let result = guard.handle_event(backend_event).await;
+                        drop(guard);
+                        result
+                    };
+                    if let Err(error) = forward_result {
+                        eprintln!("[IPC] failed to forward backend event: {error}");
+                    }
+                }
+            });
 
             Ok(())
         })
