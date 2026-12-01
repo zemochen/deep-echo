@@ -4,8 +4,7 @@
  * Requirements: 1.1
  */
 
-import { useState, useEffect } from 'react';
-import * as React from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ThemeProvider, CssBaseline, Box, Container, AppBar, Toolbar, Typography, Grid, Paper, Stack, Alert, AlertTitle } from '@mui/material';
 import { theme } from './theme/theme';
 import {
@@ -16,10 +15,8 @@ import {
   StatusIndicator,
   AudioDeviceSelector,
 } from './components';
-import type { TranscriptData, ResponseData, SystemStatus } from './types';
-import { useTranscript } from './hooks';
-import { useResponse } from './hooks';
-import { useAudioRecording } from './hooks';
+import type { SystemStatus } from './types';
+import { useAudioRecording, useResponse, useTranscript } from './hooks';
 import { useAppStore } from './store/appStore';
 
 // Check if we're in Tauri environment by trying to access invoke directly
@@ -67,7 +64,6 @@ function App() {
     isLoading: isLoadingTranscript,
     isListening: isListeningTranscript,
     error: transcriptError,
-    loadTranscript: reloadTranscript
   } = useTranscript({
     autoLoad: IS_TAURI_ENV,  // 只在 Tauri 环境中自动加载
     autoListen: IS_TAURI_ENV,  // 只在 Tauri 环境中自动监听
@@ -84,12 +80,7 @@ function App() {
   });
 
   // ✅ 使用 useResponse hook
-  const {
-    responses,
-    isLoading: isLoadingResponse,
-    generate,
-    clearResponses: clearResponsesData
-  } = useResponse({
+  const { responses } = useResponse({
     autoListen: true,
     onResponseUpdate: (response) => {
       console.log('🤖 AI 响应:', response.text);
@@ -101,13 +92,11 @@ function App() {
     isRecording,
     isLoadingDevices,
     startRecording,
-    stopRecording,
     devices,
     loadDevices,
     selectDevice,
     selectedMicId,
     selectedSpeakerId,
-    error: recordingError
   } = useAudioRecording({
     enableVisualization: false,
     onRecordingStart: (deviceType) => {
@@ -132,7 +121,7 @@ function App() {
 
   // ✅ 自动启动录音（实时语音转录应用）
   // 使用 ref 来跟踪是否已经尝试启动录音，避免重复启动
-  const hasAttemptedStart = React.useRef(false);
+  const hasAttemptedStart = useRef(false);
   
   useEffect(() => {
     if (IS_TAURI_ENV && !isRecording && !hasAttemptedStart.current) {
@@ -148,9 +137,9 @@ function App() {
   }, [IS_TAURI_ENV, isRecording]);
 
   // ✅ 使用 store 的 clear 方法
+  const clearTranscripts = useAppStore(state => state.clearTranscripts);
+  const clearResponses = useAppStore(state => state.clearResponses);
   const clearAllData = () => {
-    const clearTranscripts = useAppStore(state => state.clearTranscripts);
-    const clearResponses = useAppStore(state => state.clearResponses);
     clearTranscripts();
     clearResponses();
     console.log('🗑️ 已清空所有数据');
@@ -168,19 +157,6 @@ function App() {
     DeepSeek: ['deepseek-chat'],
     GLM: ['glm-4'],
     Grok: ['grok-1'],
-  };
-
-  const handleToggleFreeze = () => {
-    setFrozen(!frozen);
-  };
-
-  const handleUpdateIntervalChange = (value: number) => {
-    setUpdateInterval(value);
-  };
-
-  // ✅ 正确的清空上下文处理
-  const handleClearContext = () => {
-    clearAllData();
   };
 
   const handleProviderChange = (provider: string) => {
