@@ -75,7 +75,7 @@ def install_dependencies():
     try:
         # Install main dependencies
         subprocess.check_call([
-            sys.executable, "-m", "pip", "install", "-r", "requirements.txt"
+            sys.executable, "-m", "pip", "install", "-r", "backend/requirements.txt"
         ])
         print("✅ Main dependencies installed")
         
@@ -250,7 +250,7 @@ def main():
     
     print("\n🎉 Setup completed successfully!")
     print("\n🚀 To start DeepEcho:")
-    print("   python main.py")
+    print("   npm run tauri    # 或 ./dev.sh dev")
     print("\n📚 For more information:")
     print("   - Read README.md")
     print("   - Check API_SETUP.md for detailed API key setup")

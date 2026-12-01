@@ -127,11 +127,11 @@ python -m pip install --upgrade pip --quiet
 
 REM Install Python dependencies
 echo %INFO% Installing Python dependencies...
-if exist "requirements.txt" (
-    pip install -r requirements.txt --quiet
+if exist "backend\requirements.txt" (
+    pip install -r backend\requirements.txt --quiet
     echo %SUCCESS% Python dependencies installed
 ) else (
-    echo %WARNING% requirements.txt not found
+    echo %WARNING% backend\requirements.txt not found
 )
 
 REM Install development dependencies

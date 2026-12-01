@@ -169,11 +169,11 @@ setup_python_env() {
     
     # Install Python dependencies
     print_info "Installing Python dependencies..."
-    if [ -f "requirements.txt" ]; then
-        pip install -r requirements.txt --quiet
+    if [ -f "backend/requirements.txt" ]; then
+        pip install -r backend/requirements.txt --quiet
         print_success "Python dependencies installed"
     else
-        print_warning "requirements.txt not found"
+        print_warning "backend/requirements.txt not found"
     fi
     
     # Install development dependencies

@@ -175,9 +175,8 @@ def check_deepecho_files():
     print("\n📁 DeepEcho Files Check")
     
     required_files = [
-        "main.py",
-        "backend/main.py",
-        "backend/integration.py",
+        "backend/backend_service.py",
+        "backend/ipc/ipc_server.py",
         "backend/config/config_manager.py",
         "backend/ai/adapter.py",
         "backend/audio/recorder.py",
@@ -294,7 +293,7 @@ def provide_recommendations(issues):
                 
         elif "modules" in issue:
             print("📦 Python Modules:")
-            print("   Run: pip install -r requirements.txt")
+            print("   Run: pip install -r backend/requirements.txt")
             
         elif "audio" in issue:
             system = platform.system()
@@ -359,9 +358,7 @@ def main():
     if not issues:
         print("🎉 All checks passed! DeepEcho should work properly.")
         print("\n🚀 To start DeepEcho:")
-        print("   python main.py")
-        print("   or")
-        print("   python start.py")
+        print("   npm run tauri    # 或 ./dev.sh dev")
     else:
         print(f"❌ Found {len(issues)} issue(s):")
         for issue in issues:
