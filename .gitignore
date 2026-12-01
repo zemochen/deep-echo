@@ -105,3 +105,8 @@ __pycache__/
 # Project wiki (docs/raw + docs/wiki)
 docs/raw/assets/
 !/docs/logs/
+
+# Local model weights / local config (not part of the app)
+/tiny.en.pt
+/config.json
+/resources/config.json
