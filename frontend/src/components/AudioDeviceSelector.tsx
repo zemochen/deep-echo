@@ -62,7 +62,6 @@ export function AudioDeviceSelector({
 
   const handleMicChange = async (event: SelectChangeEvent<string>) => {
     const deviceId = event.target.value;
-    const prevId = selectedMicId;
     setSwitchError(null);
 
     try {
@@ -71,15 +70,13 @@ export function AudioDeviceSelector({
     } catch (err) {
       const msg = err instanceof Error ? err.message : '切换麦克风失败';
       setSwitchError(msg);
-      // State rollback is handled by the hook (store not updated on failure)
-      // The Select value is bound to selectedMicId from the store, so it reverts automatically
-      void prevId; // suppress unused warning
+      // State rollback is handled by the hook: the Select value is bound to
+      // selectedMicId from the store, so it reverts when the store is not updated.
     }
   };
 
   const handleSpeakerChange = async (event: SelectChangeEvent<string>) => {
     const deviceId = event.target.value;
-    const prevId = selectedSpeakerId;
     setSwitchError(null);
 
     try {
@@ -88,7 +85,6 @@ export function AudioDeviceSelector({
     } catch (err) {
       const msg = err instanceof Error ? err.message : '切换扬声器失败';
       setSwitchError(msg);
-      void prevId;
     }
   };
 

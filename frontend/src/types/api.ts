@@ -74,79 +74,10 @@ export interface AudioDevice {
 }
 
 /**
- * System information
- */
-export interface SystemInfo {
-  platform: string;
-  version: string;
-  arch: string;
-}
-
-/**
  * Error information
  */
 export interface ErrorInfo {
   code: string;
   message: string;
   details?: any;
-}
-
-// ============================================================================
-// Command Request Types
-// ============================================================================
-
-/**
- * Request to start audio recording
- */
-export interface StartRecordingRequest {
-  deviceType: string; // "microphone" or "speaker"
-}
-
-/**
- * Request to set audio device
- */
-export interface SetAudioDeviceRequest {
-  deviceType: string;
-  deviceId: string;
-}
-
-/**
- * Request to generate AI response
- */
-export interface GenerateResponseRequest {
-  context: string;
-}
-
-/**
- * Request to switch AI provider
- */
-export interface SwitchProviderRequest {
-  provider: string;
-}
-
-/**
- * Request to update configuration
- */
-export interface UpdateConfigRequest {
-  config: ConfigData;
-}
-
-// Event types are now defined in events.ts to avoid duplication
-
-// ============================================================================
-// Command Response Types
-// ============================================================================
-
-/**
- * Generic success response
- */
-export interface SuccessResponse {
-  message: string;
-}
-
-/**
- * Generic error response
- */
-export interface ErrorResponse {
-  error: ErrorInfo;
 }

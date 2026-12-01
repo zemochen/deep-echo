@@ -216,49 +216,6 @@ export class AudioService {
       }
     };
   }
-
-  /**
-   * Get list of available audio input devices
-   * @returns Promise that resolves to array of audio input devices
-   * @throws AudioServiceError if device enumeration fails
-   */
-  public async getAudioInputDevices(): Promise<MediaDeviceInfo[]> {
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      return devices.filter(device => device.kind === 'audioinput');
-    } catch (error) {
-      console.error('[AudioService] Failed to enumerate devices:', error);
-      throw new AudioServiceError(
-        'ENUMERATION_FAILED',
-        'Failed to enumerate audio devices',
-        error
-      );
-    }
-  }
-
-  /**
-   * Check if microphone is currently active
-   */
-  public isActive(): boolean {
-    return this.mediaStream !== null && this.audioContext !== null;
-  }
-
-  /**
-   * Get the current audio context state
-   */
-  public getAudioContextState(): AudioContextState | null {
-    return this.audioContext?.state || null;
-  }
-
-  /**
-   * Resume audio context if suspended (required for some browsers)
-   */
-  public async resumeAudioContext(): Promise<void> {
-    if (this.audioContext && this.audioContext.state === 'suspended') {
-      await this.audioContext.resume();
-      console.log('[AudioService] Audio context resumed');
-    }
-  }
 }
 
 // ============================================================================
@@ -279,44 +236,3 @@ export function getAudioService(): AudioService {
   }
   return audioServiceInstance;
 }
-
-/**
- * Reset the singleton instance (useful for testing)
- */
-export function resetAudioService(): void {
-  if (audioServiceInstance) {
-    audioServiceInstance.stopMicrophone();
-    audioServiceInstance = null;
-  }
-}
-
-// ============================================================================
-// Utility Functions
-// ============================================================================
-
-/**
- * Check if browser supports getUserMedia
- */
-export function supportsGetUserMedia(): boolean {
-  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-}
-
-/**
- * Check if browser supports Web Audio API
- */
-export function supportsWebAudio(): boolean {
-  return !!(window.AudioContext || (window as any).webkitAudioContext);
-}
-
-/**
- * Check if all required audio features are supported
- */
-export function supportsAudioFeatures(): boolean {
-  return supportsGetUserMedia() && supportsWebAudio();
-}
-
-// ============================================================================
-// Exports
-// ============================================================================
-
-export default getAudioService;

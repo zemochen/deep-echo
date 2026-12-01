@@ -78,26 +78,3 @@ const themeOptions: ThemeOptions = {
 };
 
 export const theme = createTheme(themeOptions);
-
-// Dark theme variant
-export const darkTheme = createTheme({
-  ...themeOptions,
-  palette: {
-    mode: 'dark',
-    primary: colors.primary,
-    secondary: colors.secondary,
-    error: colors.error,
-    warning: colors.warning,
-    info: colors.info,
-    success: colors.success,
-    background: {
-      default: '#121212',
-      paper: '#1e1e1e',
-    },
-    text: {
-      primary: '#fff',
-      secondary: 'rgba(255, 255, 255, 0.7)',
-      disabled: 'rgba(255, 255, 255, 0.5)',
-    },
-  },
-});

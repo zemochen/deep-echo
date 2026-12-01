@@ -8,4 +8,3 @@ export { ControlPanel } from './ControlPanel';
 export { ProviderSelector } from './ProviderSelector';
 export { StatusIndicator } from './StatusIndicator';
 export { AudioDeviceSelector } from './AudioDeviceSelector';
-export type { AudioDeviceSelectorProps } from './AudioDeviceSelector';
