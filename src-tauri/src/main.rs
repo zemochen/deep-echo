@@ -25,9 +25,7 @@ mod models {
 
 // Import handlers
 mod handlers {
-    pub mod ipc_handler;
     pub mod event_handler;
-    pub mod error_handler;
 }
 
 // Import services
@@ -53,7 +51,6 @@ use commands::python_service::{PythonServiceState, start_python_service, stop_py
                                 start_service_monitoring, stop_service_monitoring,
                                 check_service_health, reset_service_restart_count};
 use handlers::event_handler::{BackendEvent, EventHandlerState};
-use handlers::error_handler::ErrorHandlerState;
 use services::file_service::FileService;
 use services::system_service::SystemService;
 use services::python_service::PythonServiceConfig;
@@ -173,7 +170,6 @@ fn main() {
         .manage(AIState::default())
         .manage(ConfigState::default())
         .manage(EventHandlerState::default())
-        .manage(ErrorHandlerState::default())
         .invoke_handler(tauri::generate_handler![
             // Audio commands
             start_recording,

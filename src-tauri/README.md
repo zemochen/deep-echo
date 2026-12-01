@@ -32,9 +32,7 @@ src-tauri/
 │   │   ├── config.rs
 │   │   └── system.rs
 │   ├── handlers/           # Core handlers
-│   │   ├── ipc_handler.rs
-│   │   ├── event_handler.rs
-│   │   └── error_handler.rs
+│   │   └── event_handler.rs
 │   ├── services/           # Service layer
 │   │   ├── python_service.rs
 │   │   ├── file_service.rs
@@ -43,7 +41,6 @@ src-tauri/
 │   │   ├── request.rs
 │   │   ├── response.rs
 │   │   └── event.rs
-│   ├── lib.rs              # Library exports
 │   └── main.rs             # Application entry
 ├── Cargo.toml              # Rust dependencies
 ├── tauri.conf.json         # Tauri configuration

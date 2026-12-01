@@ -36,13 +36,6 @@ impl TranscriptionState {
 
         Ok(())
     }
-
-    /// Clear all transcripts
-    pub fn clear_transcripts(&self) -> Result<(), String> {
-        let mut transcripts = self.transcripts.lock().map_err(|e| e.to_string())?;
-        transcripts.clear();
-        Ok(())
-    }
 }
 
 /// Empty transcript with a unique id (avoids React key conflicts).
@@ -115,15 +108,4 @@ pub async fn get_transcript(
             Ok(transcripts.last().cloned().unwrap_or_else(empty_transcript))
         }
     }
-}
-
-/// Add a transcript to the state (internal helper for testing/IPC)
-#[allow(dead_code)]
-pub fn add_transcript(
-    state: &TranscriptionState,
-    transcript: TranscriptData,
-) -> Result<(), String> {
-    let mut transcripts = state.transcripts.lock().map_err(|e| e.to_string())?;
-    transcripts.push(transcript);
-    Ok(())
 }

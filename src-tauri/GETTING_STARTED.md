@@ -48,7 +48,6 @@ cargo tauri dev
 src-tauri/
 ├── src/
 │   ├── main.rs              # Application entry point
-│   ├── lib.rs               # Library exports
 │   └── models/              # Data models
 │       ├── mod.rs
 │       ├── request.rs       # Request types

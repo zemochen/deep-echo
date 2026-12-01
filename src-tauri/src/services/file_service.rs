@@ -78,38 +78,8 @@ impl FileService {
             .with_context(|| format!("Failed to read file: {}", validated_path.display()))
     }
 
-    /// Read file contents as bytes
-    pub fn read_file_bytes(&self, path: &str) -> Result<Vec<u8>> {
-        let path = Path::new(path);
-        let validated_path = self.validate_path(path)?;
-
-        fs::read(&validated_path)
-            .with_context(|| format!("Failed to read file: {}", validated_path.display()))
-    }
-
     /// Write string contents to file
     pub fn write_file(&self, path: &str, contents: &str) -> Result<FileOperationResult> {
-        let path = Path::new(path);
-        let validated_path = self.validate_path(path)?;
-
-        // Create parent directories if they don't exist
-        if let Some(parent) = validated_path.parent() {
-            fs::create_dir_all(parent)
-                .context("Failed to create parent directories")?;
-        }
-
-        fs::write(&validated_path, contents)
-            .with_context(|| format!("Failed to write file: {}", validated_path.display()))?;
-
-        Ok(FileOperationResult {
-            success: true,
-            message: "File written successfully".to_string(),
-            path: Some(validated_path.to_string_lossy().to_string()),
-        })
-    }
-
-    /// Write bytes to file
-    pub fn write_file_bytes(&self, path: &str, contents: &[u8]) -> Result<FileOperationResult> {
         let path = Path::new(path);
         let validated_path = self.validate_path(path)?;
 

@@ -1,17 +1,4 @@
 use serde::{Deserialize, Serialize};
-use super::response::{TranscriptData, ResponseData, SystemStatus};
-use super::request::ConfigData;
-
-/// Events that can be emitted from backend to frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", content = "payload")]
-pub enum TauriEvent {
-    TranscriptUpdated(TranscriptData),
-    ResponseGenerated(ResponseData),
-    StatusChanged(SystemStatus),
-    ErrorOccurred(ErrorInfo),
-    ConfigUpdated(ConfigData),
-}
 
 /// Error information
 #[derive(Debug, Clone, Serialize, Deserialize)]
