@@ -5,8 +5,6 @@ This module provides event emission functionality to send events from the
 Python backend to the Tauri frontend.
 """
 
-import json
-import logging
 import threading
 from typing import Dict, Any, List, Callable, Optional
 from datetime import datetime
@@ -32,19 +30,8 @@ class EventEmitter:
         self._is_running = False
         self._processing_thread: Optional[threading.Thread] = None
         self._lock = threading.RLock()
-        self._ipc_server: Optional[Any] = None  # Reference to IPC server for forwarding
         
         logger.info("Event emitter initialized")
-    
-    def set_ipc_server(self, ipc_server: Any) -> None:
-        """
-        Set the IPC server reference for event forwarding.
-        
-        Args:
-            ipc_server: IPC server instance
-        """
-        self._ipc_server = ipc_server
-        logger.info("IPC server reference set for event forwarding")
     
     def start(self) -> None:
         """Start the event emitter processing thread."""
@@ -249,25 +236,6 @@ class EventEmitter:
             threading.Event().wait(0.5)
         
         logger.info("Event processing thread stopped")
-    
-    def _forward_event(self, event: Dict[str, Any]) -> None:
-        """
-        Forward an event to connected clients.
-        
-        Args:
-            event: Event to forward
-        """
-        logger.debug(f"Forwarding event: {event['type']}")
-        
-        # Forward to IPC server if available
-        if self._ipc_server:
-            try:
-                # Broadcast event to all connected clients
-                sent_count = self._ipc_server.broadcast_event(event['type'], event['data'])
-                if sent_count > 0:
-                    logger.debug(f"Event forwarded to {sent_count} client(s)")
-            except Exception as e:
-                logger.error(f"Failed to forward event to IPC server: {e}")
     
     def get_pending_events(self, max_events: int = 10) -> List[Dict[str, Any]]:
         """

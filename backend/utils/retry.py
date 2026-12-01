@@ -7,10 +7,9 @@ with exponential backoff, jitter, and comprehensive error handling.
 
 import time
 import random
-import logging
 import functools
 from typing import Callable, Type, Union, Tuple, Optional, Any
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from .exceptions import DeepEchoError
 from .logger import get_logger
@@ -229,95 +228,6 @@ def retry_with_backoff(
     return decorator
 
 
-def retry_async_with_backoff(
-    exceptions: Union[Type[Exception], Tuple[Type[Exception], ...]] = Exception,
-    config: Optional[RetryConfig] = None,
-    on_retry: Optional[Callable[[RetryState], None]] = None,
-    on_failure: Optional[Callable[[RetryState], None]] = None
-) -> Callable:
-    """
-    Async version of retry decorator with exponential backoff.
-    
-    Args:
-        exceptions: Exception types to retry on
-        config: Retry configuration (uses default if None)
-        on_retry: Callback function called before each retry
-        on_failure: Callback function called when all retries fail
-        
-    Returns:
-        Decorated async function with retry logic
-    """
-    import asyncio
-    
-    if config is None:
-        config = RetryConfig()
-    
-    if not isinstance(exceptions, tuple):
-        exceptions = (exceptions,)
-    
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        async def wrapper(*args, **kwargs) -> Any:
-            state = RetryState(config)
-            
-            while True:
-                try:
-                    result = await func(*args, **kwargs)
-                    
-                    # Log successful execution after retries
-                    if state.attempt > 0:
-                        summary = state.get_summary()
-                        logger.info(
-                            f"Async function {func.__name__} succeeded after {state.attempt} attempts "
-                            f"(elapsed: {summary['elapsed_time']:.2f}s)"
-                        )
-                    
-                    return result
-                    
-                except exceptions as e:
-                    state.record_attempt(e)
-                    
-                    if not state.should_retry():
-                        # All retries exhausted
-                        summary = state.get_summary()
-                        logger.error(
-                            f"Async function {func.__name__} failed after {state.attempt} attempts "
-                            f"(elapsed: {summary['elapsed_time']:.2f}s): {e}"
-                        )
-                        
-                        if on_failure:
-                            try:
-                                on_failure(state)
-                            except Exception as callback_error:
-                                logger.error(f"Error in failure callback: {callback_error}")
-                        
-                        raise e
-                    
-                    # Calculate delay and wait
-                    delay = state.get_next_delay()
-                    
-                    logger.warning(
-                        f"Async function {func.__name__} failed (attempt {state.attempt}/{config.max_attempts}): {e}. "
-                        f"Retrying in {delay:.2f}s..."
-                    )
-                    
-                    if on_retry:
-                        try:
-                            on_retry(state)
-                        except Exception as callback_error:
-                            logger.error(f"Error in retry callback: {callback_error}")
-                    
-                    await asyncio.sleep(delay)
-                
-                except Exception as e:
-                    # Non-retryable exception
-                    logger.error(f"Async function {func.__name__} failed with non-retryable exception: {e}")
-                    raise e
-        
-        return wrapper
-    return decorator
-
-
 class CircuitBreaker:
     """
     Circuit breaker pattern implementation for graceful degradation.
@@ -463,100 +373,3 @@ def circuit_breaker(
     return decorator
 
 
-class GracefulDegradation:
-    """
-    Implements graceful degradation patterns for system resilience.
-    
-    Provides fallback mechanisms when primary operations fail.
-    """
-    
-    def __init__(self, name: str):
-        """
-        Initialize graceful degradation handler.
-        
-        Args:
-            name: Name for logging and identification
-        """
-        self.name = name
-        self.fallback_functions = []
-        self.logger = get_logger(f"{__name__}.{name}")
-    
-    def add_fallback(self, func: Callable, description: str = "") -> None:
-        """
-        Add a fallback function.
-        
-        Args:
-            func: Fallback function to execute
-            description: Description of the fallback
-        """
-        self.fallback_functions.append((func, description))
-        self.logger.info(f"Added fallback: {description or func.__name__}")
-    
-    def execute_with_fallbacks(self, primary_func: Callable, *args, **kwargs) -> Any:
-        """
-        Execute primary function with fallback chain.
-        
-        Args:
-            primary_func: Primary function to execute
-            *args: Function arguments
-            **kwargs: Function keyword arguments
-            
-        Returns:
-            Result from primary function or fallback
-            
-        Raises:
-            Exception: If all functions (primary + fallbacks) fail
-        """
-        # Try primary function first
-        try:
-            self.logger.debug(f"Executing primary function: {primary_func.__name__}")
-            return primary_func(*args, **kwargs)
-        except Exception as e:
-            self.logger.warning(f"Primary function {primary_func.__name__} failed: {e}")
-        
-        # Try fallback functions in order
-        for i, (fallback_func, description) in enumerate(self.fallback_functions):
-            try:
-                self.logger.info(f"Attempting fallback {i+1}: {description or fallback_func.__name__}")
-                return fallback_func(*args, **kwargs)
-            except Exception as e:
-                self.logger.warning(f"Fallback {i+1} failed: {e}")
-        
-        # All functions failed
-        self.logger.error(f"All functions failed for {self.name}")
-        raise DeepEchoError(f"All functions failed for {self.name}")
-
-
-def with_graceful_degradation(
-    fallbacks: list,
-    name: str = "operation"
-) -> Callable:
-    """
-    Decorator that adds graceful degradation to a function.
-    
-    Args:
-        fallbacks: List of (function, description) tuples for fallbacks
-        name: Name for logging and identification
-        
-    Returns:
-        Decorated function with graceful degradation
-    """
-    degradation = GracefulDegradation(name)
-    
-    for fallback in fallbacks:
-        if isinstance(fallback, tuple):
-            func, description = fallback
-            degradation.add_fallback(func, description)
-        else:
-            degradation.add_fallback(fallback)
-    
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs) -> Any:
-            return degradation.execute_with_fallbacks(func, *args, **kwargs)
-        
-        # Attach degradation instance for external access
-        wrapper.graceful_degradation = degradation
-        return wrapper
-    
-    return decorator

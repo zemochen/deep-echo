@@ -8,13 +8,12 @@ between the Tauri frontend and the Python backend.
 import socket
 import threading
 import json
-import logging
 from typing import Optional, Set
 from datetime import datetime
 
 from backend.utils.logger import get_logger
 from backend.ipc.message_handler import MessageHandler
-from backend.ipc.event_emitter import EventEmitter, get_event_emitter
+from backend.ipc.event_emitter import get_event_emitter
 
 logger = get_logger(__name__)
 
@@ -44,10 +43,6 @@ class IPCServer:
         self.server_socket: Optional[socket.socket] = None
         self.message_handler = MessageHandler()
         self.event_emitter = get_event_emitter()
-        
-        # Set this server as the event forwarding target
-        self.event_emitter.set_ipc_server(self)
-        self.message_handler.set_ipc_server(self)
         
         self._is_running = False
         self._accept_thread: Optional[threading.Thread] = None
@@ -312,33 +307,6 @@ class IPCServer:
         except Exception as e:
             logger.error(f"Error sending pending events: {e}")
             return False
-    
-    def broadcast_event(self, event_type: str, data: dict) -> int:
-        """
-        Broadcast an event to all connected clients.
-        
-        Args:
-            event_type: Type of event
-            data: Event data
-            
-        Returns:
-            Number of clients that received the event
-        """
-        event = {
-            "type": event_type,
-            "data": data,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-        
-        event_message = json.dumps(event)
-        sent_count = 0
-        
-        with self._lock:
-            for client in list(self._clients):
-                if self._send_message(client, event_message):
-                    sent_count += 1
-        
-        return sent_count
     
     def get_connected_clients_count(self) -> int:
         """

@@ -7,9 +7,8 @@ and model switching capabilities for the real-time voice AI assistant.
 
 import torch
 import os
-import logging
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any, List, Tuple
+from typing import Optional, Dict, List, Tuple
 from enum import Enum
 
 # Optional imports for testing compatibility
@@ -27,7 +26,12 @@ except ImportError:
     OpenAI = None
     OPENAI_AVAILABLE = False
 
-from LlmClient import get_openai_client
+def get_openai_client():
+    """Import lazily so a fresh clone without the ignored root keys.py can still import this module."""
+    from LlmClient import get_openai_client as _get_openai_client
+    return _get_openai_client()
+
+
 from backend.utils.logger import get_logger
 from backend.utils.exceptions import AudioTranscriptionError
 
@@ -302,36 +306,6 @@ class FasterWhisperTranscriber(BaseTranscriber):
         except Exception as e:
             logger.warning(f"Language detection failed: {e}")
             return None
-    
-    def switch_model(self, model_name: str) -> bool:
-        """
-        Switch to a different Whisper model.
-        
-        Args:
-            model_name: New model name to load
-            
-        Returns:
-            True if model switch was successful
-        """
-        if model_name == self.model_name:
-            logger.info(f"Already using model '{model_name}'")
-            return True
-        
-        if model_name not in self.SUPPORTED_MODELS:
-            logger.error(f"Unsupported model: {model_name}")
-            return False
-        
-        try:
-            old_model = self.model_name
-            self.model_name = model_name
-            self._load_model()
-            logger.info(f"Successfully switched from '{old_model}' to '{model_name}'")
-            return True
-        except Exception as e:
-            logger.error(f"Failed to switch to model '{model_name}': {e}")
-            # Restore previous model
-            self.model_name = old_model
-            return False
 
 
 class APIWhisperTranscriber(BaseTranscriber):
@@ -469,30 +443,6 @@ class APIWhisperTranscriber(BaseTranscriber):
         except Exception as e:
             logger.warning(f"API language detection failed: {e}")
             return None
-    
-    def set_language(self, language: str = None) -> bool:
-        """
-        Set fixed language or enable auto-detection.
-        
-        Args:
-            language: Language code to fix, or None for auto-detection
-            
-        Returns:
-            True if language setting was successful
-        """
-        if language and language not in self.SUPPORTED_LANGUAGES:
-            logger.error(f"Unsupported language: {language}")
-            return False
-        
-        old_language = self.fixed_language
-        self.fixed_language = language
-        
-        if language:
-            logger.info(f"Language set to: {language}")
-        else:
-            logger.info("Auto language detection enabled")
-        
-        return True
 
 
 class TranscriberModelManager:
@@ -555,15 +505,6 @@ class TranscriberModelManager:
         logger.info(f"Switched transcription mode from {old_mode} to {mode.value}")
         return self.current_transcriber
     
-    def get_current_transcriber(self) -> Optional[BaseTranscriber]:
-        """
-        Get the currently active transcriber.
-        
-        Returns:
-            Current BaseTranscriber instance or None
-        """
-        return self.current_transcriber
-    
     def validate_mode_consistency(self, expected_mode: TranscriptionMode) -> bool:
         """
         Validate that current transcriber matches expected mode.
@@ -584,11 +525,6 @@ class TranscriberModelManager:
             logger.warning(f"Mode inconsistency: expected {expected_mode.value}, got {actual_mode.value}")
         
         return is_consistent
-    
-    def clear_cache(self) -> None:
-        """Clear the transcriber cache."""
-        self._model_cache.clear()
-        logger.info("Transcriber cache cleared")
 
 
 # Global model manager instance
@@ -625,16 +561,6 @@ def switch_transcription_mode(use_api: bool, **kwargs) -> BaseTranscriber:
     return _model_manager.switch_mode(mode, **kwargs)
 
 
-def get_current_transcriber() -> Optional[BaseTranscriber]:
-    """
-    Get the currently active transcriber.
-    
-    Returns:
-        Current BaseTranscriber instance or None
-    """
-    return _model_manager.get_current_transcriber()
-
-
 def validate_transcription_consistency(use_api: bool) -> bool:
     """
     Validate that current transcriber matches expected mode.
@@ -647,9 +573,3 @@ def validate_transcription_consistency(use_api: bool) -> bool:
     """
     expected_mode = TranscriptionMode.API if use_api else TranscriptionMode.LOCAL
     return _model_manager.validate_mode_consistency(expected_mode)
-
-
-# Aliases for backward compatibility
-LocalWhisperModel = FasterWhisperTranscriber
-APIWhisperModel = APIWhisperTranscriber
-TranscriberModel = BaseTranscriber

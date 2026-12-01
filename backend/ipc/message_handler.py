@@ -6,7 +6,6 @@ to the appropriate backend functions.
 """
 
 import json
-import logging
 from typing import Dict, Any, Optional, Callable
 from datetime import datetime
 
@@ -84,16 +83,6 @@ class MessageHandler:
         self._event_emitter.add_listener("error-occurred", self._on_error_occurred)
         
         logger.debug("Event listeners registered")
-    
-    def set_ipc_server(self, ipc_server) -> None:
-        """
-        Set the IPC server reference for event forwarding.
-        
-        Args:
-            ipc_server: IPC server instance
-        """
-        self._ipc_server = ipc_server
-        logger.debug("IPC server reference set for event forwarding")
     
     def _on_transcript_updated(self, data: Any) -> None:
         """

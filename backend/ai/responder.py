@@ -8,13 +8,12 @@ to generate intelligent response suggestions from conversation transcripts.
 import time
 import logging
 from datetime import datetime
-from typing import Optional, Callable
+from typing import Optional
 import threading
 
 from .adapter import AIAdapter
 from .providers.base_provider import AIProviderError
 from backend.utils.threading import get_thread_manager, ThreadPriority, ManagedThread
-from backend.utils.resource_optimizer import get_resource_optimizer
 
 logger = logging.getLogger(__name__)
 
@@ -112,12 +111,6 @@ class GPTResponder:
         self._stop_event = threading.Event()
         self._response_thread: Optional[ManagedThread] = None
         self._thread_manager = get_thread_manager()
-        self._resource_optimizer = get_resource_optimizer()
-        
-        # Register memory optimization callback
-        self._resource_optimizer.memory_optimizer.register_optimization_callback(
-            self._optimize_memory_usage
-        )
         
         logger.info(f"GPT Responder initialized with {ai_adapter.get_current_provider()} provider")
     
@@ -344,24 +337,3 @@ class GPTResponder:
             "max_retries": self.max_retries,
             "retry_delay": self.retry_delay
         }
-    
-    def _optimize_memory_usage(self) -> float:
-        """
-        Optimize memory usage by clearing old response data.
-        
-        Returns:
-            Estimated memory freed in MB
-        """
-        # Clear response if it's very long (keep only last 1000 characters)
-        initial_length = len(self.response)
-        if initial_length > 1000:
-            self.response = self.response[-1000:]
-            chars_removed = initial_length - len(self.response)
-            
-            # Rough estimate: 1 byte per character
-            estimated_freed = chars_removed / (1024 * 1024)  # MB
-            
-            logger.debug(f"GPT Responder memory optimization freed ~{estimated_freed:.4f}MB")
-            return estimated_freed
-        
-        return 0.0

@@ -14,7 +14,7 @@ import queue
 
 from backend.audio_system import get_default_speaker
 from backend.utils.retry import retry_with_backoff, RetryConfig
-from backend.utils.error_recovery import error_tracker, device_recovery_manager
+from backend.utils.error_recovery import error_tracker
 from backend.utils.exceptions import AudioError, AudioDeviceError
 from backend.ipc.event_emitter import get_event_emitter
 
@@ -204,13 +204,6 @@ class DefaultMicRecorder(BaseRecorder):
             super().__init__(source=source)
             self.adjust_for_noise("Default Mic", "Please make some noise from the Default Mic...")
             
-            # Register device for recovery
-            device_recovery_manager.register_device(
-                "default_microphone",
-                self._recover_microphone,
-                {"device_type": "microphone", "sample_rate": 16000}
-            )
-            
             logger.info("Default microphone recorder initialized successfully")
         except OSError as e:
             error = AudioDeviceNotFoundError(f"Default microphone not available: {e}")
@@ -223,41 +216,6 @@ class DefaultMicRecorder(BaseRecorder):
             logger.error(f"Failed to initialize default microphone: {e}")
             raise error
     
-    def _recover_microphone(self, device_id: str, error: Exception) -> bool:
-        """
-        Attempt to recover the microphone device.
-        
-        Args:
-            device_id: Device identifier
-            error: Original error that caused failure
-            
-        Returns:
-            True if recovery was successful
-        """
-        try:
-            logger.info(f"Attempting microphone recovery for {device_id}")
-            
-            # Stop current recording if active
-            self.stop_recording()
-            
-            # Reinitialize microphone source
-            new_source = sr.Microphone(sample_rate=16000)
-            self.source = new_source
-            self.recorder = sr.Recognizer()
-            self.recorder.energy_threshold = ENERGY_THRESHOLD
-            self.recorder.dynamic_energy_threshold = DYNAMIC_ENERGY_THRESHOLD
-            
-            # Test the new source
-            self.adjust_for_noise("Default Mic (Recovered)", "Testing recovered microphone...")
-            
-            logger.info("Microphone recovery successful")
-            return True
-            
-        except Exception as recovery_error:
-            logger.error(f"Microphone recovery failed: {recovery_error}")
-            return False
-
-
 class DefaultSpeakerRecorder(BaseRecorder):
     """
     Recorder for default speaker output (loopback recording).
@@ -323,18 +281,6 @@ class DefaultSpeakerRecorder(BaseRecorder):
             super().__init__(source=source)
             self.adjust_for_noise("Default Speaker", "Please make or play some noise from the Default Speaker...")
             
-            # Register device for recovery
-            device_recovery_manager.register_device(
-                "default_speaker",
-                self._recover_speaker,
-                {
-                    "device_type": "speaker",
-                    "device_index": default_speakers["index"],
-                    "sample_rate": default_speakers["defaultSampleRate"],
-                    "channels": default_speakers["maxInputChannels"]
-                }
-            )
-            
             logger.info("Default speaker recorder initialized successfully")
         except AudioDeviceNotFoundError:
             raise
@@ -343,55 +289,3 @@ class DefaultSpeakerRecorder(BaseRecorder):
             error_tracker.record_error(error, "default_speaker")
             logger.error(f"Failed to initialize default speaker: {e}")
             raise error
-    
-    def _recover_speaker(self, device_id: str, error: Exception) -> bool:
-        """
-        Attempt to recover the speaker device.
-        
-        Args:
-            device_id: Device identifier
-            error: Original error that caused failure
-            
-        Returns:
-            True if recovery was successful
-        """
-        try:
-            logger.info(f"Attempting speaker recovery for {device_id}")
-            
-            # Stop current recording if active
-            self.stop_recording()
-            
-            # Get fresh speaker information
-            default_speakers = self._get_default_speaker()
-            
-            # Reinitialize speaker source
-            new_source = sr.Microphone(
-                speaker=True,
-                device_index=default_speakers["index"],
-                sample_rate=int(default_speakers["defaultSampleRate"]),
-                chunk_size=pyaudio.get_sample_size(pyaudio.paInt16),
-                channels=default_speakers["maxInputChannels"]
-            )
-            
-            self.source = new_source
-            self.recorder = sr.Recognizer()
-            self.recorder.energy_threshold = ENERGY_THRESHOLD
-            self.recorder.dynamic_energy_threshold = DYNAMIC_ENERGY_THRESHOLD
-            
-            # Test the new source
-            self.adjust_for_noise("Default Speaker (Recovered)", "Testing recovered speaker...")
-            
-            # Update device state
-            device_recovery_manager.update_device_state(device_id, {
-                "device_index": default_speakers["index"],
-                "sample_rate": default_speakers["defaultSampleRate"],
-                "channels": default_speakers["maxInputChannels"],
-                "last_recovery": datetime.now().isoformat()
-            })
-            
-            logger.info("Speaker recovery successful")
-            return True
-            
-        except Exception as recovery_error:
-            logger.error(f"Speaker recovery failed: {recovery_error}")
-            return False

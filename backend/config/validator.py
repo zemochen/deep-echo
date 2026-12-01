@@ -6,7 +6,7 @@ API keys, and system settings.
 """
 
 import re
-from typing import Dict, List, Tuple, Optional
+from typing import List, Tuple
 from backend.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -134,15 +134,6 @@ class ConfigValidator:
         provider = provider.lower()
         return self.provider_models.get(provider, [])
     
-    def get_supported_providers(self) -> List[str]:
-        """
-        Get list of supported providers.
-        
-        Returns:
-            List of supported provider names
-        """
-        return list(self.provider_models.keys())
-    
     def validate_update_interval(self, interval: int) -> Tuple[bool, str]:
         """
         Validate update interval setting.
@@ -163,136 +154,3 @@ class ConfigValidator:
             return False, "Update interval should not exceed 60 seconds"
         
         return True, f"Update interval {interval} seconds is valid"
-    
-    def validate_system_config(self, config: Dict) -> Tuple[bool, List[str]]:
-        """
-        Validate complete system configuration.
-        
-        Args:
-            config: System configuration dictionary
-            
-        Returns:
-            Tuple of (is_valid, list_of_messages)
-        """
-        messages = []
-        is_valid = True
-        
-        # Validate required fields
-        required_fields = ["ai_provider", "api_key", "model"]
-        for field in required_fields:
-            if field not in config:
-                messages.append(f"Missing required field: {field}")
-                is_valid = False
-        
-        if not is_valid:
-            return is_valid, messages
-        
-        # Validate provider configuration
-        provider_valid, provider_messages = self.validate_provider_config(
-            config["ai_provider"], 
-            config["api_key"], 
-            config["model"]
-        )
-        messages.extend(provider_messages)
-        if not provider_valid:
-            is_valid = False
-        
-        # Validate optional fields
-        if "update_interval" in config:
-            interval_valid, interval_msg = self.validate_update_interval(config["update_interval"])
-            messages.append(interval_msg)
-            if not interval_valid:
-                is_valid = False
-        
-        return is_valid, messages
-    
-    def suggest_fixes(self, provider: str, api_key: str) -> List[str]:
-        """
-        Suggest fixes for invalid configurations.
-        
-        Args:
-            provider: AI provider name
-            api_key: API key that failed validation
-            
-        Returns:
-            List of suggested fixes
-        """
-        suggestions = []
-        
-        if not provider:
-            suggestions.append("Select a valid AI provider from the dropdown")
-            return suggestions
-        
-        if not api_key:
-            suggestions.append(f"Enter a valid API key for {provider}")
-            return suggestions
-        
-        provider = provider.lower()
-        
-        if provider == "openai":
-            suggestions.extend([
-                "OpenAI API keys should start with 'sk-'",
-                "Check your OpenAI account dashboard for the correct API key",
-                "Ensure the API key is exactly 51 characters long"
-            ])
-        elif provider == "deepseek":
-            suggestions.extend([
-                "DeepSeek API keys should start with 'sk-'",
-                "Check your DeepSeek account for the correct API key format"
-            ])
-        elif provider == "grok":
-            suggestions.extend([
-                "Grok API keys should start with 'xai-'",
-                "Check your X.AI account for the correct API key"
-            ])
-        elif provider == "claude":
-            suggestions.extend([
-                "Claude API keys should start with 'sk-ant-'",
-                "Check your Anthropic account for the correct API key"
-            ])
-        elif provider == "volcano":
-            suggestions.extend([
-                "Volcano Engine API keys are typically 32 characters long",
-                "Check your ByteDance Volcano Engine console"
-            ])
-        elif provider == "glm":
-            suggestions.extend([
-                "GLM API keys should contain a dot separator",
-                "Check your Zhipu AI account for the correct format"
-            ])
-        
-        return suggestions
-
-
-# Global validator instance
-_validator = ConfigValidator()
-
-
-def validate_api_key(provider: str, api_key: str) -> Tuple[bool, str]:
-    """Validate API key (convenience function)."""
-    return _validator.validate_api_key(provider, api_key)
-
-
-def validate_model(provider: str, model: str) -> Tuple[bool, str]:
-    """Validate model (convenience function)."""
-    return _validator.validate_model(provider, model)
-
-
-def validate_provider_config(provider: str, api_key: str, model: str) -> Tuple[bool, List[str]]:
-    """Validate provider configuration (convenience function)."""
-    return _validator.validate_provider_config(provider, api_key, model)
-
-
-def get_available_models(provider: str) -> List[str]:
-    """Get available models (convenience function)."""
-    return _validator.get_available_models(provider)
-
-
-def get_supported_providers() -> List[str]:
-    """Get supported providers (convenience function)."""
-    return _validator.get_supported_providers()
-
-
-def suggest_fixes(provider: str, api_key: str) -> List[str]:
-    """Suggest fixes (convenience function)."""
-    return _validator.suggest_fixes(provider, api_key)

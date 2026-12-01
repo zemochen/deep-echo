@@ -40,11 +40,6 @@ class AIProviderConnectionError(AIProviderError):
     pass
 
 
-class AIProviderResponseError(AIProviderError):
-    """Raised when AI provider returns invalid response"""
-    pass
-
-
 class AIProviderTimeoutError(AIProviderError):
     """Raised when AI provider request times out"""
     pass
@@ -62,16 +57,6 @@ class AIProviderRateLimitError(AIProviderError):
 
 class ConfigurationError(DeepEchoError):
     """Raised when configuration is invalid or missing"""
-    pass
-
-
-class UIError(DeepEchoError):
-    """Raised when UI operations fail"""
-    pass
-
-
-class AudioSystemError(AudioError):
-    """Raised when audio system operations fail"""
     pass
 
 
