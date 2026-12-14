@@ -145,6 +145,14 @@ class BaseRecorder:
                 logger.error(f"Error in record callback: {e}")
 
         try:
+            # stop_recording() is non-blocking, so the previous listener thread can
+            # still be inside `with source` for up to RECORD_TIMEOUT seconds after
+            # stop. Re-entering the same source would trip its context-manager
+            # assert, so wait for the old thread to exit before opening a new stream.
+            if self._stop_listening is not None:
+                self._stop_listening(wait_for_stop=True)
+                self._stop_listening = None
+
             self._stop_listening = self.recorder.listen_in_background(
                 self.source, 
                 record_callback, 
