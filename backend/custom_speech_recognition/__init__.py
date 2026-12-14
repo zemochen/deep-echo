@@ -49,6 +49,8 @@ from .exceptions import (
 )
 from .recognizers import whisper
 
+from backend.audio_system.pyaudio_singleton import get_pyaudio_instance
+
 
 class AudioSource(object):
     def __init__(self):
@@ -85,17 +87,14 @@ class Microphone(AudioSource):
         # set up PyAudio
         self.speaker=speaker
         self.pyaudio_module = self.get_pyaudio()
-        audio = self.pyaudio_module.PyAudio()
-        try:
-            count = audio.get_device_count()  # obtain device count
-            if device_index is not None:  # ensure device index is in range
-                assert 0 <= device_index < count, "Device index out of range ({} devices available; device index should be between 0 and {} inclusive)".format(count, count - 1)
-            if sample_rate is None:  # automatically set the sample rate to the hardware's default sample rate if not specified
-                device_info = audio.get_device_info_by_index(device_index) if device_index is not None else audio.get_default_input_device_info()
-                assert isinstance(device_info.get("defaultSampleRate"), (float, int)) and device_info["defaultSampleRate"] > 0, "Invalid device info returned from PyAudio: {}".format(device_info)
-                sample_rate = int(device_info["defaultSampleRate"])
-        finally:
-            audio.terminate()
+        audio = get_pyaudio_instance()  # shared; never terminated
+        count = audio.get_device_count()  # obtain device count
+        if device_index is not None:  # ensure device index is in range
+            assert 0 <= device_index < count, "Device index out of range ({} devices available; device index should be between 0 and {} inclusive)".format(count, count - 1)
+        if sample_rate is None:  # automatically set the sample rate to the hardware's default sample rate if not specified
+            device_info = audio.get_device_info_by_index(device_index) if device_index is not None else audio.get_default_input_device_info()
+            assert isinstance(device_info.get("defaultSampleRate"), (float, int)) and device_info["defaultSampleRate"] > 0, "Invalid device info returned from PyAudio: {}".format(device_info)
+            sample_rate = int(device_info["defaultSampleRate"])
 
         self.device_index = device_index
         self.format = self.pyaudio_module.paInt16  # 16-bit int sampling
@@ -129,14 +128,11 @@ class Microphone(AudioSource):
 
         The index of each microphone's name in the returned list is the same as its device index when creating a ``Microphone`` instance - if you want to use the microphone at index 3 in the returned list, use ``Microphone(device_index=3)``.
         """
-        audio = Microphone.get_pyaudio().PyAudio()
-        try:
-            result = []
-            for i in range(audio.get_device_count()):
-                device_info = audio.get_device_info_by_index(i)
-                result.append(device_info.get("name"))
-        finally:
-            audio.terminate()
+        audio = get_pyaudio_instance()  # shared; never terminated
+        result = []
+        for i in range(audio.get_device_count()):
+            device_info = audio.get_device_info_by_index(i)
+            result.append(device_info.get("name"))
         return result
 
     @staticmethod
@@ -147,64 +143,58 @@ class Microphone(AudioSource):
         Each key in the returned dictionary can be passed to the ``Microphone`` constructor to use that microphone. For example, if the return value is ``{3: "HDA Intel PCH: ALC3232 Analog (hw:1,0)"}``, you can do ``Microphone(device_index=3)`` to use that microphone.
         """
         pyaudio_module = Microphone.get_pyaudio()
-        audio = pyaudio_module.PyAudio()
-        try:
-            result = {}
-            for device_index in range(audio.get_device_count()):
-                device_info = audio.get_device_info_by_index(device_index)
-                device_name = device_info.get("name")
-                assert isinstance(device_info.get("defaultSampleRate"), (float, int)) and device_info["defaultSampleRate"] > 0, "Invalid device info returned from PyAudio: {}".format(device_info)
+        audio = get_pyaudio_instance()  # shared; never terminated
+        result = {}
+        for device_index in range(audio.get_device_count()):
+            device_info = audio.get_device_info_by_index(device_index)
+            device_name = device_info.get("name")
+            assert isinstance(device_info.get("defaultSampleRate"), (float, int)) and device_info["defaultSampleRate"] > 0, "Invalid device info returned from PyAudio: {}".format(device_info)
+            try:
+                # read audio
+                pyaudio_stream = audio.open(
+                    input_device_index=device_index, channels=1, format=pyaudio_module.paInt16,
+                    rate=int(device_info["defaultSampleRate"]), input=True
+                )
                 try:
-                    # read audio
-                    pyaudio_stream = audio.open(
-                        input_device_index=device_index, channels=1, format=pyaudio_module.paInt16,
-                        rate=int(device_info["defaultSampleRate"]), input=True
-                    )
-                    try:
-                        buffer = pyaudio_stream.read(1024)
-                        if not pyaudio_stream.is_stopped(): pyaudio_stream.stop_stream()
-                    finally:
-                        pyaudio_stream.close()
-                except Exception:
-                    continue
+                    buffer = pyaudio_stream.read(1024)
+                    if not pyaudio_stream.is_stopped(): pyaudio_stream.stop_stream()
+                finally:
+                    pyaudio_stream.close()
+            except Exception:
+                continue
 
-                # compute RMS of debiased audio
-                energy = -audioop.rms(buffer, 2)
-                energy_bytes = bytes([energy & 0xFF, (energy >> 8) & 0xFF])
-                debiased_energy = audioop.rms(audioop.add(buffer, energy_bytes * (len(buffer) // 2), 2), 2)
+            # compute RMS of debiased audio
+            energy = -audioop.rms(buffer, 2)
+            energy_bytes = bytes([energy & 0xFF, (energy >> 8) & 0xFF])
+            debiased_energy = audioop.rms(audioop.add(buffer, energy_bytes * (len(buffer) // 2), 2), 2)
 
-                if debiased_energy > 30:  # probably actually audio
-                    result[device_index] = device_name
-        finally:
-            audio.terminate()
+            if debiased_energy > 30:  # probably actually audio
+                result[device_index] = device_name
         return result
 
     def __enter__(self):
         assert self.stream is None, "This audio source is already inside a context manager"
-        self.audio = self.pyaudio_module.PyAudio()
+        self.audio = get_pyaudio_instance()  # shared; never terminated
 
-        try:
-            if self.speaker:
-                p = self.audio
-                self.stream = Microphone.MicrophoneStream(
-                    p.open(
-                        input_device_index=self.device_index,
-                        channels=self.channels,
-                        format=self.format,
-                        rate=self.SAMPLE_RATE,
-                        frames_per_buffer=self.CHUNK,
-                        input=True
-                    )
+        if self.speaker:
+            p = self.audio
+            self.stream = Microphone.MicrophoneStream(
+                p.open(
+                    input_device_index=self.device_index,
+                    channels=self.channels,
+                    format=self.format,
+                    rate=self.SAMPLE_RATE,
+                    frames_per_buffer=self.CHUNK,
+                    input=True
                 )
-            else:
-                self.stream = Microphone.MicrophoneStream(
-                    self.audio.open(
-                        input_device_index=self.device_index, channels=1, format=self.format,
-                        rate=self.SAMPLE_RATE, frames_per_buffer=self.CHUNK, input=True,
-                    )
+            )
+        else:
+            self.stream = Microphone.MicrophoneStream(
+                self.audio.open(
+                    input_device_index=self.device_index, channels=1, format=self.format,
+                    rate=self.SAMPLE_RATE, frames_per_buffer=self.CHUNK, input=True,
                 )
-        except Exception:
-            self.audio.terminate()
+            )
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
@@ -212,7 +202,6 @@ class Microphone(AudioSource):
             self.stream.close()
         finally:
             self.stream = None
-            self.audio.terminate()
 
     class MicrophoneStream(object):
         def __init__(self, pyaudio_stream):

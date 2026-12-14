@@ -339,13 +339,9 @@ class AudioTranscriber:
         try:
             with wave.open(temp_file_name, 'wb') as wf:
                 wf.setnchannels(self.audio_sources["Speaker"]["channels"])
-                p = pyaudio.PyAudio()
-                try:
-                    wf.setsampwidth(p.get_sample_size(pyaudio.paInt16))
-                    wf.setframerate(self.audio_sources["Speaker"]["sample_rate"])
-                    wf.writeframes(data)
-                finally:
-                    p.terminate()
+                wf.setsampwidth(pyaudio.get_sample_size(pyaudio.paInt16))
+                wf.setframerate(self.audio_sources["Speaker"]["sample_rate"])
+                wf.writeframes(data)
         except Exception as e:
             logger.error(f"Error processing speaker data: {e}")
             raise AudioTranscriptionError(f"Failed to process speaker data: {e}")

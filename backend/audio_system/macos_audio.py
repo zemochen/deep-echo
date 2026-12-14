@@ -5,6 +5,7 @@ Provides macOS-specific audio device detection using BlackHole virtual audio dev
 """
 
 from backend.audio_system.audio_interface import AudioInterface
+from backend.audio_system.pyaudio_singleton import get_pyaudio_instance
 import pyaudio
 
 
@@ -47,10 +48,6 @@ class MacOSAudio(AudioInterface):
         Raises:
             Exception: If BlackHole device is not found
         """
-        p = pyaudio.PyAudio()
-        try:
-            blackhole_device = self.find_blackhole_device(p)
-        finally:
-            p.terminate()
-        return blackhole_device
+        p = get_pyaudio_instance()  # shared; never terminated
+        return self.find_blackhole_device(p)
 
